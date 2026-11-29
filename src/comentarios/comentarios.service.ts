@@ -1,16 +1,21 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { comentariosdto } from './comentarios.dto';
 
 @Injectable()
 export class ComentariosService {
-
   constructor(private prisma: PrismaService) {}
 
   async create(data: comentariosdto) {
-
-     if ((data.avaliacao_loja_id == null && data.avaliacao_prod_id == null) || 
-     (data.avaliacao_loja_id != null && data.avaliacao_prod_id != null)) {
+    if (
+      (data.avaliacao_loja_id == null && data.avaliacao_prod_id == null) ||
+      (data.avaliacao_loja_id != null && data.avaliacao_prod_id != null)
+    ) {
       throw new BadRequestException(
         'O comentário deve pertencer a uma avaliação de loja OU de produto.',
       );
@@ -21,51 +26,58 @@ export class ComentariosService {
       include: {
         usuario: true,
         avaliacaoLoja: true,
-        avaliacaoProduto: true
-      }
+        avaliacaoProduto: true,
+      },
     });
     return comentario;
   }
-  
+
   async findAll() {
     return await this.prisma.comentarios.findMany({
       include: {
         usuario: true,
         avaliacaoLoja: true,
-        avaliacaoProduto: true
-      }
+        avaliacaoProduto: true,
+      },
     });
   }
 
-  async update(id: number, data: comentariosdto) {
-    const comentarioexists = await this.prisma.comentarios.findUnique({
-      where: { id }
-    });
-    
-    if (!comentarioexists) {
-      throw new Error('Comentário não encontrado');
-    }
-    return await this.prisma.comentarios.update({
+  async update(id: number, usuarioId: number, data: comentariosdto) {
+    const comentario = await this.prisma.comentarios.findUnique({
       where: { id },
-      data,
+    });
+
+    if (!comentario) {
+      throw new NotFoundException('Comentário não encontrado.');
+    }
+
+    if (comentario.usuario_id !== usuarioId) {
+      throw new ForbiddenException(
+        'Você não pode editar o comentário de outra pessoa.',
+      );
+    }
+
+    return this.prisma.comentarios.update({
+      where: { id },
+      data: { conteudo: data.conteudo },
       include: {
         usuario: true,
         avaliacaoLoja: true,
-        avaliacaoProduto: true
-      }
+        avaliacaoProduto: true,
+      },
     });
   }
 
   async delete(id: number) {
     const comentarioexists = await this.prisma.comentarios.findUnique({
-      where: { id }
+      where: { id },
     });
-    
+
     if (!comentarioexists) {
       throw new Error('Comentário não encontrado');
     }
     return await this.prisma.comentarios.delete({
-      where: { id }
+      where: { id },
     });
   }
 
@@ -75,8 +87,8 @@ export class ComentariosService {
       include: {
         usuario: true,
         avaliacaoLoja: true,
-        avaliacaoProduto: true
-      }
+        avaliacaoProduto: true,
+      },
     });
 
     if (!comentarioexists) {
@@ -84,5 +96,4 @@ export class ComentariosService {
     }
     return comentarioexists;
   }
-
 }

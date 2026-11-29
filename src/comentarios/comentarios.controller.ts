@@ -1,4 +1,14 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Put } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  Put,
+  Request,
+} from '@nestjs/common';
 import { ComentariosService } from './comentarios.service';
 import type { comentariosdto } from './comentarios.dto';
 
@@ -22,8 +32,12 @@ export class ComentariosController {
   }
 
   @Put(':id')
-  update(@Param('id') id: number, @Body() data: comentariosdto) {
-    return this.comentariosService.update(Number(id), data);
+  update(
+    @Param('id') id: number,
+    @Body() data: comentariosdto,
+    @Request() req: { user: { sub: number } },
+  ) {
+    return this.comentariosService.update(Number(id), req.user.sub, data);
   }
 
   @Delete(':id')
