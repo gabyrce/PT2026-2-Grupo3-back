@@ -14,7 +14,8 @@
     "start": "ts-node src/main.ts",
     "start:dev": "ts-node-dev --respawn --transpile-only src/main.ts",
     "format": "prettier --write \"src/**/*.ts\"",
-    "lint": "oxlint src/"
+    "lint": "oxlint src/",
+    "seed:categorias": "ts-node --transpile-only prisma/seed-categorias.ts"
   },
   "dependencies": {
     "@nestjs/common": "^10.0.0",
