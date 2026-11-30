@@ -6,17 +6,134 @@ import {
   ConflictException,
   UnauthorizedException,
   Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import * as bcrypt from 'bcryptjs';
 import { removeStoredProfileImage } from '../profile-image/image-storage';
+import { randomInt } from 'node:crypto';
 
 @Injectable()
 export class UserService {
   private readonly logger = new Logger(UserService.name);
 
   constructor(private readonly prisma: PrismaService) {}
+
+  async requestPasswordReset(email: string) {
+    const response = {
+      message:
+        'Se existir uma conta com esse e-mail, enviaremos instruções para redefinir a senha.',
+    };
+    const local = process.env.NODE_ENV !== 'production';
+    const apiKey = process.env.RESEND_API_KEY;
+    const remetente = process.env.MAIL_FROM;
+
+    if (!local && (!apiKey || !remetente)) {
+      throw new ServiceUnavailableException(
+        'O envio de e-mail para recuperação ainda não está configurado.',
+      );
+    }
+
+    const emailNormalizado = email.trim().toLowerCase();
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { email: emailNormalizado },
+      select: { id: true, email: true },
+    });
+
+    if (!usuario) return response;
+
+    const code = randomInt(100000, 1000000);
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    await this.prisma.novaSenha.updateMany({
+      where: { usuario_id: usuario.id, used: false },
+      data: { used: true },
+    });
+    const reset = await this.prisma.novaSenha.create({
+      data: { usuario_id: usuario.id, code, expiresAt },
+    });
+
+    if (local) return { ...response, devCode: String(code) };
+
+    try {
+      const emailResponse = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: remetente,
+          to: [usuario.email],
+          subject: 'Código para redefinir sua senha do Stock.io',
+          text: `Seu código para redefinir a senha é ${code}. Ele expira em 15 minutos. Se você não solicitou a redefinição, ignore este e-mail.`,
+        }),
+      });
+
+      if (!emailResponse.ok) {
+        throw new Error(`Resend respondeu com HTTP ${emailResponse.status}`);
+      }
+    } catch (error) {
+      await this.prisma.novaSenha.update({
+        where: { id: reset.id },
+        data: { used: true },
+      });
+      this.logger.error(
+        'Falha ao enviar o código de recuperação.',
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new ServiceUnavailableException(
+        'Não foi possível enviar o e-mail agora. Tente novamente mais tarde.',
+      );
+    }
+
+    return response;
+  }
+
+  async confirmPasswordReset(email: string, code: string, novaSenha: string) {
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { email: email.trim().toLowerCase() },
+      select: { id: true },
+    });
+
+    const registro = usuario
+      ? await this.prisma.novaSenha.findFirst({
+          where: {
+            usuario_id: usuario.id,
+            code: Number(code),
+            used: false,
+            expiresAt: { gt: new Date() },
+          },
+          orderBy: { createdAt: 'desc' },
+        })
+      : null;
+
+    if (!usuario || !registro) {
+      throw new UnauthorizedException('Código inválido ou expirado. Solicite outro código.');
+    }
+
+    const senhaHash = await bcrypt.hash(novaSenha, 10);
+    await this.prisma.$transaction(async (tx) => {
+      const consumo = await tx.novaSenha.updateMany({
+        where: { id: registro.id, used: false, expiresAt: { gt: new Date() } },
+        data: { used: true },
+      });
+      if (consumo.count !== 1) {
+        throw new UnauthorizedException('Código inválido ou expirado. Solicite outro código.');
+      }
+      await tx.usuario.update({
+        where: { id: usuario.id },
+        data: { senhaHash },
+      });
+      await tx.novaSenha.updateMany({
+        where: { usuario_id: usuario.id, used: false },
+        data: { used: true },
+      });
+    });
+
+    return { message: 'Senha redefinida com sucesso. Você já pode entrar com a nova senha.' };
+  }
 
   // verifica duplicidades, gera o hash da senha e cria a conta
   async create(dto: CreateUserDto) {

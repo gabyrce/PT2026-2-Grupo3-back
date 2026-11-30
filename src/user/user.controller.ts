@@ -15,6 +15,8 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
+import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
+import { ConfirmPasswordResetDto } from './dto/confirm-password-reset.dto';
 import { Public } from '../auth/decorators/isPublic.decorator';
 import { CurrentUser } from '../auth/decorators/currentUser.decorator';
 import { UserPayload } from '../auth/types/UserPayload';
@@ -27,6 +29,22 @@ export class UserController {
   @Post()
   async create(@Body() createUserDto: CreateUserDto) {
     return this.userService.create(createUserDto);
+  }
+
+  @Public()
+  @Post('senha/recuperacao')
+  async requestPasswordReset(@Body() dto: RequestPasswordResetDto) {
+    return this.userService.requestPasswordReset(dto.email);
+  }
+
+  @Public()
+  @Post('senha/recuperacao/confirmar')
+  async confirmPasswordReset(@Body() dto: ConfirmPasswordResetDto) {
+    return this.userService.confirmPasswordReset(
+      dto.email,
+      dto.code,
+      dto.novaSenha,
+    );
   }
 
   @Get('me')

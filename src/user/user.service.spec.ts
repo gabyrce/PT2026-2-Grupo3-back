@@ -12,6 +12,10 @@ import { UserService } from './user.service';
 
 type MockModel = {
   findMany: jest.Mock;
+  findFirst: jest.Mock;
+  create: jest.Mock;
+  update: jest.Mock;
+  updateMany: jest.Mock;
   deleteMany: jest.Mock;
   delete: jest.Mock;
 };
@@ -36,6 +40,7 @@ describe('UserService', () => {
       update: jest.Mock;
       delete: jest.Mock;
     };
+    novaSenha: MockModel;
     $transaction: jest.Mock;
   };
 
@@ -59,6 +64,10 @@ describe('UserService', () => {
   beforeEach(() => {
     const criarMockModel = (): MockModel => ({
       findMany: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({ id: 1 }),
+      update: jest.fn().mockResolvedValue({ id: 1 }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       delete: jest.fn().mockResolvedValue(usuario),
     });
@@ -81,6 +90,7 @@ describe('UserService', () => {
         update: jest.fn(),
         delete: jest.fn(),
       },
+      novaSenha: criarMockModel(),
       $transaction: jest.fn(),
     };
 
@@ -283,5 +293,50 @@ describe('UserService', () => {
     ).rejects.toThrow(NotFoundException);
 
     expect(prismaMock.usuario.update).not.toHaveBeenCalled();
+  });
+
+  it('gera um código local de recuperação sem revelar se o e-mail existe', async () => {
+    const ambienteAnterior = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'development';
+    prismaMock.usuario.findUnique.mockResolvedValueOnce({ id: 1, email: usuario.email });
+
+    const resposta = await service.requestPasswordReset(usuario.email);
+    const devCode = 'devCode' in resposta ? resposta.devCode : '';
+
+    expect(resposta.message).toContain('Se existir uma conta');
+    expect(devCode).toMatch(/^\d{6}$/);
+    expect(prismaMock.novaSenha.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ usuario_id: 1, code: Number(devCode) }),
+      }),
+    );
+    process.env.NODE_ENV = ambienteAnterior;
+  });
+
+  it('redefine a senha apenas com código válido e consome esse código', async () => {
+    const ambienteAnterior = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'development';
+    prismaMock.usuario.findUnique.mockResolvedValueOnce({ id: 1 });
+    prismaMock.novaSenha.findFirst.mockResolvedValueOnce({
+      id: 4,
+      usuario_id: 1,
+      code: 123456,
+      used: false,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    txMock.usuario.update = jest.fn().mockResolvedValue(usuario);
+    txMock.novaSenha.updateMany = jest.fn().mockResolvedValue({ count: 1 });
+
+    await expect(
+      service.confirmPasswordReset(usuario.email, '123456', 'novaSenha123'),
+    ).resolves.toEqual({
+      message: 'Senha redefinida com sucesso. Você já pode entrar com a nova senha.',
+    });
+
+    const update = txMock.usuario.update.mock.calls[0][0];
+    expect(update.where).toEqual({ id: 1 });
+    expect(await bcrypt.compare('novaSenha123', update.data.senhaHash)).toBe(true);
+    expect(txMock.novaSenha.updateMany).toHaveBeenCalled();
+    process.env.NODE_ENV = ambienteAnterior;
   });
 });
