@@ -84,12 +84,19 @@ export class LojasController {
   }
 
   @Put(':id')
-  async update(@Param('id') id: number, @Body() data: lojasdto) {
-    return this.lojasService.update(Number(id), data);
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() data: Partial<Omit<lojasdto, 'usuario_id'>>,
+    @CurrentUser() currentUser: UserPayload,
+  ) {
+    return this.lojasService.update(id, currentUser.sub, data);
   }
 
   @Delete(':id')
-  async delete(@Param('id') id: number) {
-    return this.lojasService.delete(Number(id));
+  async delete(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() currentUser: UserPayload,
+  ) {
+    return this.lojasService.delete(id, currentUser.sub);
   }
 }

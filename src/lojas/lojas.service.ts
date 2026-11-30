@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { lojasdto } from './lojas.dto';
 
@@ -42,34 +42,32 @@ export class LojasService {
     });
   }
 
-  async update(id: number, data: lojasdto) {
-    const lojaexists = await this.prisma.lojas.findUnique({
-      where: { id }
-    });
-    
-    if (!lojaexists) {
-      throw new Error('Loja não encontrada');
-    }
+  async update(id: number, usuarioId: number, data: Partial<Omit<lojasdto, 'usuario_id'>>) {
+    await this.requireOwner(id, usuarioId);
+    const { nome, descricao, categoria_id } = data;
     return await this.prisma.lojas.update({
       where: { id },
-      data,
+      data: { nome, descricao, categoria_id },
       include: {
         categoria: true
       }
     });
   }
 
-  async delete(id: number) {
-    const lojaexists = await this.prisma.lojas.findUnique({
-      where: { id }
-    });
-    
-    if (!lojaexists) {
-      throw new Error('Loja não encontrada');
-    }
+  async delete(id: number, usuarioId: number) {
+    await this.requireOwner(id, usuarioId);
     return await this.prisma.lojas.delete({
       where: { id }
     });
+  }
+
+  private async requireOwner(id: number, usuarioId: number) {
+    const loja = await this.prisma.lojas.findUnique({ where: { id } });
+    if (!loja) throw new NotFoundException('Loja não encontrada.');
+    if (loja.usuario_id !== usuarioId) {
+      throw new ForbiddenException('Você não pode alterar a loja de outra pessoa.');
+    }
+    return loja;
   }
 
   async findOne(id: number) {
