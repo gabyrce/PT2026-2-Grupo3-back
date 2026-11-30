@@ -3,7 +3,9 @@ import { PrismaService } from '../prisma/prisma.service';
 
 export type TipoAvaliacao = 'loja' | 'produto';
 
-const usuarioResumo = { select: { id: true, nome: true, username: true } };
+const usuarioResumo = {
+  select: { id: true, nome: true, username: true, profile_picture_url: true },
+};
 
 @Injectable()
 export class AvaliacaoService {
