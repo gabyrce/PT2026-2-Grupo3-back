@@ -1,13 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import type { categoriadto } from './categoria.dto';
+import type { CategoriaDto } from './categoria.dto';
 
 @Injectable()
 export class CategoriasService {
 
   constructor(private prisma: PrismaService) {}
 
-  async create(data: categoriadto) {
+  async create(data: CategoriaDto) {
     const categoria = await this.prisma.categorias.create({
       data,
       include: {
@@ -27,13 +27,13 @@ export class CategoriasService {
     });
   }
 
-  async update(id: number, data: categoriadto) {
+  async update(id: number, data: CategoriaDto) {
     const categoriaexists = await this.prisma.categorias.findUnique({
       where: { id }
     });
     
     if (!categoriaexists) {
-      throw new Error('Categoria não encontrada');
+      throw new NotFoundException('Categoria não encontrada');
     }
     return await this.prisma.categorias.update({
       where: { id },
@@ -51,7 +51,7 @@ export class CategoriasService {
     });
     
     if (!categoriaexists) {
-      throw new Error('Categoria não encontrada');
+      throw new NotFoundException('Categoria não encontrada');
     }
     return await this.prisma.categorias.delete({
       where: { id }
@@ -69,7 +69,7 @@ export class CategoriasService {
     });
     
     if (!categoriaexists) {
-      throw new Error('Categoria não encontrada');
+      throw new NotFoundException('Categoria não encontrada');
     }
     return categoriaexists;
   }
