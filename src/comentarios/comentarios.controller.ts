@@ -8,17 +8,23 @@ import {
   Delete,
   Put,
   Request,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { ComentariosService } from './comentarios.service';
 import type { comentariosdto } from './comentarios.dto';
+import { CurrentUser } from '../auth/decorators/currentUser.decorator';
+import { UserPayload } from '../auth/types/UserPayload';
 
 @Controller('comentarios')
 export class ComentariosController {
   constructor(private readonly comentariosService: ComentariosService) {}
 
   @Post()
-  create(@Body() data: comentariosdto) {
-    return this.comentariosService.create(data);
+  create(
+    @Body() data: Omit<comentariosdto, 'usuario_id'>,
+    @CurrentUser() currentUser: UserPayload,
+  ) {
+    return this.comentariosService.create(data, currentUser.sub);
   }
 
   @Get()
@@ -41,7 +47,10 @@ export class ComentariosController {
   }
 
   @Delete(':id')
-  delete(@Param('id') id: number) {
-    return this.comentariosService.delete(Number(id));
+  delete(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() currentUser: UserPayload,
+  ) {
+    return this.comentariosService.delete(id, currentUser.sub);
   }
 }

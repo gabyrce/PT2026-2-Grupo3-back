@@ -11,7 +11,7 @@ import { comentariosdto } from './comentarios.dto';
 export class ComentariosService {
   constructor(private prisma: PrismaService) {}
 
-  async create(data: comentariosdto) {
+  async create(data: Omit<comentariosdto, 'usuario_id'>, usuarioId: number) {
     if (
       (data.avaliacao_loja_id == null && data.avaliacao_prod_id == null) ||
       (data.avaliacao_loja_id != null && data.avaliacao_prod_id != null)
@@ -22,7 +22,12 @@ export class ComentariosService {
     }
 
     const comentario = await this.prisma.comentarios.create({
-      data,
+      data: {
+        avaliacao_loja_id: data.avaliacao_loja_id,
+        avaliacao_prod_id: data.avaliacao_prod_id,
+        conteudo: data.conteudo,
+        usuario_id: usuarioId,
+      },
       include: {
         usuario: true,
         avaliacaoLoja: true,
@@ -68,13 +73,14 @@ export class ComentariosService {
     });
   }
 
-  async delete(id: number) {
+  async delete(id: number, usuarioId: number) {
     const comentarioexists = await this.prisma.comentarios.findUnique({
       where: { id },
     });
 
-    if (!comentarioexists) {
-      throw new Error('Comentário não encontrado');
+    if (!comentarioexists) throw new NotFoundException('Comentário não encontrado.');
+    if (comentarioexists.usuario_id !== usuarioId) {
+      throw new ForbiddenException('Você não pode excluir o comentário de outra pessoa.');
     }
     return await this.prisma.comentarios.delete({
       where: { id },
